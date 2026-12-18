@@ -1,0 +1,49 @@
+name: Deploy to Dokku
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: dokku-deploy
+  cancel-in-progress: false
+
+env:
+  APP_NAME: demo
+  DOKKU_HOST: localhost        # runner, Dokku ile aynı VM'de çalışıyor
+  APP_URL: http://demo.localhost
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0         # Dokku tam git geçmişi ister (shallow push reddedilir)
+
+      - name: SSH known_hosts
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -F "$DOKKU_HOST" >/dev/null || ssh-keyscan -H "$DOKKU_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Push to Dokku
+        run: |
+          git remote remove dokku 2>/dev/null || true
+          git remote add dokku "dokku@${DOKKU_HOST}:${APP_NAME}"
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/id_rsa -o IdentitiesOnly=yes" \
+            git push --force dokku "HEAD:refs/heads/main"
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 10); do
+            if out=$(curl -fsS "$APP_URL/version"); then
+              echo "$out"
+              echo "$out" | grep -q "\"git_rev\": \"${GITHUB_SHA::7}\"" && exit 0
+            fi
+            sleep 3
+          done
+          echo "Yeni sürüm doğrulanamadı" >&2
+          exit 1
