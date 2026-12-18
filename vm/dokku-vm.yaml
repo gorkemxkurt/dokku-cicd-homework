@@ -1,13 +1,13 @@
-# Lima VM tanımı: Ubuntu 24.04 LTS (arm64), Apple Virtualization.framework
+# Lima VM definition: Ubuntu 24.04 LTS (arm64), Apple Virtualization.framework
 base: template://ubuntu-24.04
 vmType: vz
 cpus: 2
 memory: "2GiB"
 disk: "15GiB"
-mounts: []            # Mac dosya sistemini VM'e bağlama (izolasyon)
+mounts: []            # do not mount the Mac file system into the VM (isolation)
 portForwards:
-  - guestPort: 80     # Dokku nginx -> Mac'te localhost:8088
+  - guestPort: 80     # Dokku nginx -> localhost:8088 on the Mac
     hostPort: 8088
     hostIP: "127.0.0.1"
   - guestPortRange: [1, 65535]
-    ignore: true      # diğer portları otomatik yönlendirme
+    ignore: true      # do not auto-forward any other ports

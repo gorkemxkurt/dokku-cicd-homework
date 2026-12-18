@@ -1,44 +1,44 @@
-# Dokku + GitHub Actions (self-hosted runner) CI/CD Ödevi
+# Dokku + GitHub Actions (self-hosted runner) CI/CD Homework
 
-`main` dalına yapılan her push, **VM içinde çalışan self-hosted GitHub Actions runner** tarafından alınır ve küçük bir demo uygulama aynı VM'deki **Dokku**'ya deploy edilir.
+Every push to the `main` branch is picked up by a **self-hosted GitHub Actions runner that runs inside a VM**. The runner deploys a small demo app to **Dokku** on the same VM.
 
 ```
-git push (main) ──► GitHub Actions ──► self-hosted runner (VM, gh-runner kullanıcısı)
+git push (main) ──► GitHub Actions ──► self-hosted runner (VM, user gh-runner)
                                             │  git push dokku@localhost:demo
                                             ▼
                                        Dokku (Dockerfile build → container → nginx)
                                             │
-                       Mac: curl http://demo.localhost:8088  ◄── Lima port yönlendirme (VM:80 → Mac:8088)
+                       Mac: curl http://demo.localhost:8088  ◄── Lima port forward (VM:80 → Mac:8088)
 ```
 
-| Bileşen | Seçim |
+| Component | Choice |
 |---|---|
 | Host | macOS, Apple Silicon (arm64) |
 | VM | [Lima](https://lima-vm.io) 2.3.1, `vmType: vz` (Apple Virtualization.framework) |
-| İşletim sistemi | Ubuntu 24.04.5 LTS, **aarch64**, 2 CPU, 2 GiB RAM (+2 GiB swap), 15 GiB disk |
+| Operating system | Ubuntu 24.04.5 LTS, **aarch64**, 2 CPUs, 2 GiB RAM (+2 GiB swap), 15 GiB disk |
 | PaaS | Dokku **v0.38.34** (Docker 29.10.2, arm64) |
 | CI/CD | GitHub Actions, self-hosted runner **2.339.1** (linux-arm64) |
-| Uygulama | Python 3.12 standart kütüphanesiyle yazılmış küçük HTTP servisi (Dockerfile ile build) |
+| App | Small HTTP service written with the Python 3.12 standard library (built from a Dockerfile) |
 
-> **Neden Lima?** Homebrew ile `sudo` gerektirmeden kurulabiliyor, Apple'ın yerel hipervizörünü (vz) kullanıyor ve VM tanımı bir YAML dosyasıyla tekrar üretilebiliyor ([vm/dokku-vm.yaml](vm/dokku-vm.yaml)).
+> **Why Lima?** It installs with Homebrew without `sudo`, uses Apple's native hypervisor (vz), and the VM is defined in one YAML file, so it is easy to recreate ([vm/dokku-vm.yaml](vm/dokku-vm.yaml)).
 >
-> **Dokku arm64'ü destekliyor mu?** Evet. Dokku resmi olarak amd64 ve arm64'ü destekliyor; kurulum scripti arm64 Ubuntu'da sorunsuz çalıştı. Herokuish buildpack'leri arm64'te sınırlı olduğu için uygulama **Dockerfile builder** ile build ediliyor.
+> **Does Dokku support arm64?** Yes. Dokku officially supports amd64 and arm64, and the install script worked without problems on arm64 Ubuntu. Herokuish buildpacks have limited arm64 support, so the app is built with the **Dockerfile builder**.
 
-## Repo yapısı
+## Repository layout
 
 ```
 .
-├── app/server.py               # demo uygulama (/, /version, /health)
-├── Dockerfile                  # python:3.12-alpine, root olmayan kullanıcı
+├── app/server.py               # demo app (/, /version, /health)
+├── Dockerfile                  # python:3.12-alpine, non-root user
 ├── app.json                    # Dokku healthcheck (/health)
 ├── .github/workflows/deploy.yml# runs-on: self-hosted → Dokku deploy + smoke test
-├── vm/dokku-vm.yaml            # Lima VM tanımı
-└── docs/screenshots/           # ekran görüntüleri
+├── vm/dokku-vm.yaml            # Lima VM definition
+└── docs/screenshots/           # screenshots
 ```
 
 ---
 
-## 1) VM oluşturma (Lima)
+## 1) Create the VM (Lima)
 
 ```bash
 brew install lima
@@ -46,9 +46,9 @@ limactl create --name=dokku --tty=false vm/dokku-vm.yaml
 limactl start dokku
 ```
 
-[vm/dokku-vm.yaml](vm/dokku-vm.yaml): Ubuntu 24.04, 2 CPU, 2 GiB RAM, Mac dizinleri VM'e bağlanmıyor. Yalnızca VM'deki **80** portu Mac'te **127.0.0.1:8088**'e yönlendiriliyor.
+[vm/dokku-vm.yaml](vm/dokku-vm.yaml): Ubuntu 24.04, 2 CPUs, 2 GiB RAM, no Mac folders mounted into the VM. Only port **80** in the VM is forwarded, to **127.0.0.1:8088** on the Mac.
 
-RAM kısıtlı olduğu için şablonla gelen rootless containerd/buildkit kapatıldı ve 2 GiB swap eklendi:
+RAM is limited, so I turned off the rootless containerd/buildkit services that come with the template and added 2 GiB of swap:
 
 ```bash
 limactl shell dokku -- bash -c '
@@ -58,7 +58,7 @@ limactl shell dokku -- bash -c '
   echo "/swapfile none swap sw 0 0" | sudo tee -a /etc/fstab'
 ```
 
-Gerçek çıktı:
+Real output:
 
 ```
 $ limactl list dokku
@@ -70,26 +70,26 @@ Ubuntu 24.04.5 LTS
 aarch64
 ```
 
-## 2) Dokku kurulumu
+## 2) Install Dokku
 
 ```bash
 limactl shell dokku
-# VM içinde:
+# inside the VM:
 wget -NP . https://dokku.com/install/v0.38.34/bootstrap.sh
 sudo DOKKU_TAG=v0.38.34 bash bootstrap.sh
 ```
 
-Uygulamayı oluşturma ve yapılandırma:
+Create and configure the app:
 
 ```bash
 sudo dokku apps:create demo
-sudo dokku domains:set demo demo.localhost      # *.localhost her zaman 127.0.0.1'e çözülür
-sudo dokku git:set demo deploy-branch main       # varsayılan "master" yerine main
+sudo dokku domains:set demo demo.localhost      # *.localhost always resolves to 127.0.0.1
+sudo dokku git:set demo deploy-branch main       # main instead of the default "master"
 sudo dokku builder:set demo selected dockerfile
 sudo dokku ports:set demo http:80:5000
 ```
 
-Gerçek çıktı:
+Real output:
 
 ```
 $ dokku version
@@ -106,19 +106,19 @@ $ sudo dokku apps:create demo
 
 ## 3) CI/CD pipeline
 
-### 3.1 gh-runner kullanıcısı ve SSH anahtarı
+### 3.1 gh-runner user and SSH key
 
-Runner, VM'de ayrı bir `gh-runner` kullanıcısıyla çalışıyor. Ödevde istenen komutla bu kullanıcı için SSH anahtarı oluşturulup Dokku'ya eklendi:
+The runner runs in the VM as a separate `gh-runner` user. I created an SSH key for this user with the command from the assignment and added it to Dokku:
 
 ```bash
 sudo useradd -m -s /bin/bash gh-runner
-sudo -u gh-runner -H ssh-keygen -t ed25519 -f ~/.ssh/id_rsa -N ""   # gh-runner'ın HOME'unda
+sudo -u gh-runner -H ssh-keygen -t ed25519 -f ~/.ssh/id_rsa -N ""   # in gh-runner's HOME
 sudo -u gh-runner -H cat /home/gh-runner/.ssh/id_rsa.pub | sudo dokku ssh-keys:add gh-runner
 ```
 
-> Not: Dosya adı `id_rsa` olsa da anahtar türü **ed25519**. Private key VM'den hiç çıkmaz ve repo'ya commit edilmez (bkz. `.gitignore`).
+> Note: the file is named `id_rsa`, but the key type is **ed25519**. The private key never leaves the VM and is not committed to the repo (see `.gitignore`).
 
-Gerçek çıktı:
+Real output:
 
 ```
 $ sudo dokku ssh-keys:list
@@ -129,9 +129,9 @@ $ sudo -u gh-runner -H ssh -i ~/.ssh/id_rsa dokku@localhost apps:list
 demo
 ```
 
-### 3.2 Self-hosted runner (VM içinde)
+### 3.2 Self-hosted runner (inside the VM)
 
-GitHub → repo → **Settings → Actions → Runners → New self-hosted runner** → *Linux / ARM64* adımları VM içinde `gh-runner` kullanıcısıyla uygulandı:
+I followed the steps from GitHub → repo → **Settings → Actions → Runners → New self-hosted runner** → *Linux / ARM64* inside the VM, as the `gh-runner` user:
 
 ```bash
 sudo -u gh-runner -H bash
@@ -139,17 +139,17 @@ mkdir ~/actions-runner && cd ~/actions-runner
 curl -fsSLO https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-linux-arm64-2.339.1.tar.gz
 tar xzf actions-runner-linux-arm64-2.339.1.tar.gz
 ./config.sh --unattended --url https://github.com/gorkemxkurt/dokku-cicd-homework \
-            --token <KAYIT_TOKENI> --name lima-dokku --labels dokku,arm64
+            --token <REGISTRATION_TOKEN> --name lima-dokku --labels dokku,arm64
 exit
-# systemd servisi olarak (gh-runner kullanıcısıyla) kur ve başlat:
+# install and start it as a systemd service (running as gh-runner):
 cd /home/gh-runner/actions-runner
 sudo ./svc.sh install gh-runner
 sudo ./svc.sh start
 ```
 
-Kayıt token'ı arayüzden kopyalanmak yerine `gh api -X POST repos/<owner>/<repo>/actions/runners/registration-token` ile alındı ve doğrudan `config.sh`'e stdin üzerinden aktarıldı. **Token hiçbir dosyaya yazılmadı.**
+Instead of copying the registration token from the web page, I got it with `gh api -X POST repos/<owner>/<repo>/actions/runners/registration-token` and passed it straight to `config.sh` through stdin. **The token was never written to any file.**
 
-Gerçek çıktı:
+Real output:
 
 ```
 $ journalctl -u actions.runner.gorkemxkurt-dokku-cicd-homework.lima-dokku
@@ -163,19 +163,19 @@ $ gh api repos/gorkemxkurt/dokku-cicd-homework/actions/runners --jq '.runners[]|
 
 ### 3.3 Workflow ([.github/workflows/deploy.yml](.github/workflows/deploy.yml))
 
-- `on: push: branches: [main]` (ve elle tetikleme için `workflow_dispatch`)
+- `on: push: branches: [main]` (plus `workflow_dispatch` to run it by hand)
 - `runs-on: self-hosted`
-- `actions/checkout@v4` ile `fetch-depth: 0` (Dokku shallow push'u reddeder)
-- `git push --force dokku@localhost:demo HEAD:refs/heads/main` (runner Dokku ile aynı VM'de)
-- **Smoke test:** `curl http://demo.localhost/version` çıktısındaki `git_rev`, push edilen commit'in kısa SHA'sı olana kadar bekler; eşleşmezse job başarısız olur.
+- `actions/checkout@v4` with `fetch-depth: 0` (Dokku rejects shallow pushes)
+- `git push --force dokku@localhost:demo HEAD:refs/heads/main` (the runner is on the same VM as Dokku)
+- **Smoke test:** calls `curl http://demo.localhost/version` until `git_rev` in the response equals the short SHA of the pushed commit. If it never matches, the job fails.
 
-Uygulama, Dokku'nun deploy sırasında verdiği `GIT_REV` ortam değişkenini `/version` cevabında gösteriyor. Bu sayede yeni sürümün gerçekten yayında olduğu doğrulanabiliyor.
+The app shows the `GIT_REV` environment variable, which Dokku sets during a deploy, in its `/version` response. This proves the new version is really live.
 
 ---
 
-## 4) Uçtan uca doğrulama
+## 4) End-to-end check
 
-**Run #1** (ilk push, `e41d34d`, v1.0.0): runner job'ı aldı, Dokku build/deploy etti, smoke test geçti.
+**Run #1** (first push, `e41d34d`, v1.0.0): the runner picked up the job, Dokku built and deployed the app, and the smoke test passed.
 
 ```
 Runner name: 'lima-dokku'
@@ -191,10 +191,10 @@ To localhost:demo
 {"app": "dokku-demo", "version": "1.0.0", "git_rev": "e41d34d", "hostname": "ac385f8be070", "started_at": "2026-12-18T11:33:09+00:00"}
 ```
 
-**Run #2**: `VERSION` 1.0.0 → 1.1.0 yapılıp `main`'e push edildi (`92aedea`):
+**Run #2**: I changed `VERSION` from 1.0.0 to 1.1.0 and pushed to `main` (`92aedea`):
 
 ```
-$ curl -s http://demo.localhost:8088/version      # push'tan önce
+$ curl -s http://demo.localhost:8088/version      # before the push
 {"app": "dokku-demo", "version": "1.0.0", "git_rev": "e41d34d", "hostname": "ac385f8be070", ...}
 
 $ git commit -am "Bump demo app to 1.1.0" && git push
@@ -203,42 +203,42 @@ $ gh run list
 completed  success  Bump demo app to 1.1.0                                         Deploy to Dokku  main  push  43s
 completed  success  Demo app, Dockerfile, Lima VM config and Dokku deploy workflow Deploy to Dokku  main  push  53s
 
-$ curl -s http://demo.localhost:8088/version      # push'tan sonra (Mac'ten)
+$ curl -s http://demo.localhost:8088/version      # after the push (from the Mac)
 {"app": "dokku-demo", "version": "1.1.0", "git_rev": "92aedea", "hostname": "6529f409666f", "started_at": "2026-12-18T11:33:54+00:00"}
 ```
 
-Yeni container (`6529f409666f`) eskisinin (`ac385f8be070`) yerini aldı. Sürüm ve commit, push edilen değişikliğe karşılık geliyor.
+A new container (`6529f409666f`) replaced the old one (`ac385f8be070`). The version and commit match the pushed change.
 
-### Ekran görüntüleri
+### Screenshots
 
-GitHub Actions: iki push, iki başarılı deploy
+GitHub Actions: two pushes, two successful deploys
 
 ![Actions runs](docs/screenshots/02-actions-runs.png)
 
-Deploy job'ının adımları (self-hosted runner üzerinde)
+Steps of the deploy job (on the self-hosted runner)
 
 ![Deploy job](docs/screenshots/03-deploy-job.png)
 
-Mac tarayıcısından uygulama: `http://demo.localhost:8088` → v1.1.0
+The app in a browser on the Mac: `http://demo.localhost:8088` → v1.1.0
 
 ![App](docs/screenshots/01-app-v1.1.0.png)
 
 ---
 
-## Güvenlik notları
+## Security notes
 
-- **Public repo + self-hosted runner:** Fork'lardan açılan PR'lar runner'da kod çalıştırabilir. Bu workflow yalnızca `main`'e `push` ve `workflow_dispatch` ile tetikleniyor, `pull_request` tetikleyicisi yok. Ek olarak *Settings → Actions → General → "Require approval for all outside collaborators"* açık tutulmalı.
-- Runner ayrı ve yetkisiz bir `gh-runner` kullanıcısıyla çalışıyor. Bu kullanıcı Dokku'ya yalnızca SSH anahtarıyla erişiyor (port/agent forwarding kapalı).
-- Private key, runner kayıt token'ı ve `.runner` / `.credentials` dosyaları VM'de kalıyor, repo'ya girmiyor.
+- **Public repo + self-hosted runner:** pull requests from forks could run code on the runner. This workflow only runs on `push` to `main` and on `workflow_dispatch`; it has no `pull_request` trigger. Also keep *Settings → Actions → General → "Require approval for all outside collaborators"* turned on.
+- The runner runs as a separate, unprivileged `gh-runner` user. This user can reach Dokku only with its SSH key (port and agent forwarding are disabled).
+- The private key, the runner registration token, and the `.runner` / `.credentials` files stay in the VM and are not in the repo.
 
-## Temizlik
+## Cleanup
 
 ```bash
-# runner'ı repo'dan kaldır
+# remove the runner from the repo
 limactl shell dokku -- sudo bash -c 'cd /home/gh-runner/actions-runner && ./svc.sh stop && ./svc.sh uninstall'
 gh api -X POST repos/gorkemxkurt/dokku-cicd-homework/actions/runners/remove-token --jq .token \
   | limactl shell dokku -- sudo -u gh-runner -H bash -c 'read -r T; cd ~/actions-runner && ./config.sh remove --token "$T"'
-# VM'i durdur / sil
+# stop / delete the VM
 limactl stop dokku
 limactl delete dokku
 ```

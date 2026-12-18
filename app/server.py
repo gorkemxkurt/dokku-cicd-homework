@@ -1,4 +1,4 @@
-"""Dokku'ya deploy edilen küçük demo uygulama (yalnızca Python standart kütüphanesi)."""
+"""Small demo app deployed to Dokku (Python standard library only)."""
 import json
 import os
 import socket
@@ -34,10 +34,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, (
                 "<!doctype html><meta charset=utf-8><title>Dokku Demo</title>"
                 "<body style='font-family:sans-serif;max-width:40em;margin:4em auto'>"
-                f"<h1>Merhaba Dokku! 🚀</h1><p>Sürüm: <b>{VERSION}</b></p>"
+                f"<h1>Hello Dokku! 🚀</h1><p>Version: <b>{VERSION}</b></p>"
                 f"<p>Commit: <code>{info['git_rev']}</code></p>"
-                f"<p>Container: <code>{info['hostname']}</code> · Başlangıç: {STARTED}</p>"
-                "<p>GitHub Actions (self-hosted runner) → Dokku ile deploy edildi.</p>"
+                f"<p>Container: <code>{info['hostname']}</code> · Started: {STARTED}</p>"
+                "<p>Deployed to Dokku by GitHub Actions (self-hosted runner).</p>"
             ), "text/html; charset=utf-8")
         else:
             self._send(404, "not found\n", "text/plain")

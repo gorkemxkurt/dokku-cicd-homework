@@ -11,7 +11,7 @@ concurrency:
 
 env:
   APP_NAME: demo
-  DOKKU_HOST: localhost        # runner, Dokku ile aynı VM'de çalışıyor
+  DOKKU_HOST: localhost        # the runner runs on the same VM as Dokku
   APP_URL: http://demo.localhost
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0         # Dokku tam git geçmişi ister (shallow push reddedilir)
+          fetch-depth: 0         # Dokku needs full git history (shallow pushes are rejected)
 
       - name: SSH known_hosts
         run: |
@@ -45,5 +45,5 @@ jobs:
             fi
             sleep 3
           done
-          echo "Yeni sürüm doğrulanamadı" >&2
+          echo "Could not verify the new version" >&2
           exit 1
