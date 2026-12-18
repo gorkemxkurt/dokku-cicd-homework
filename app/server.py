@@ -5,7 +5,7 @@ import socket
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 STARTED = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
